@@ -1,9 +1,9 @@
 """
-Orin-Guard 双目立体安防系统
+Orin-Guard 安防系统
 
-基于 NVIDIA Jetson Orin Nano 的智能安防系统，
-使用双目立体视觉进行人脸识别和距离测量。
+基于 NVIDIA Jetson Orin Nano 的智能人脸识别安防监控系统，
+支持多角度注册、陌生人检测报警、飞书通知和 Web 实时监控。
 """
 
-__version__ = "1.0.0"
-__author__ = "Orin-Guard Team"
+__version__ = "0.0.1"
+__author__ = "Stanley Chan <stanleychan@example.com>"
