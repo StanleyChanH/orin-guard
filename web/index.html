@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Orin-Guard Monitor</title>
+    <style>
+        :root {
+            /* Apple-inspired Dark Theme Colors */
+            --bg-primary: #000000;
+            --bg-secondary: #1c1c1e;
+            --bg-tertiary: #2c2c2e;
+            --bg-glass: rgba(28, 28, 30, 0.75);
+
+            --text-primary: #ffffff;
+            --text-secondary: #8e8e93;
+            --text-tertiary: #636366;
+
+            --accent-blue: #0a84ff;
+            --accent-green: #30d158;
+            --accent-orange: #ff9f0a;
+            --accent-red: #ff453a;
+            --accent-purple: #bf5af2;
+
+            --border-subtle: rgba(255, 255, 255, 0.1);
+            --border-medium: rgba(255, 255, 255, 0.15);
+
+            --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
+            --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.4);
+            --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.5);
+
+            --radius-sm: 8px;
+            --radius-md: 12px;
+            --radius-lg: 20px;
+
+            --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+            --transition-normal: 300ms cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+            background: var(--bg-primary);
+            color: var(--text-primary);
+            min-height: 100vh;
+            overflow: hidden;
+            -webkit-font-smoothing: antialiased;
+            -moz-osx-font-smoothing: grayscale;
+        }
+
+        /* Animated Background */
+        .background-gradient {
+            position: fixed;
+            inset: 0;
+            background:
+                radial-gradient(ellipse 80% 50% at 50% -20%, rgba(10, 132, 255, 0.15), transparent),
+                radial-gradient(ellipse 60% 40% at 100% 50%, rgba(191, 90, 242, 0.1), transparent),
+                radial-gradient(ellipse 60% 40% at 0% 80%, rgba(48, 209, 88, 0.08), transparent);
+            z-index: 0;
+        }
+
+        .noise-overlay {
+            position: fixed;
+            inset: 0;
+            opacity: 0.015;
+            pointer-events: none;
+            z-index: 1;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E");
+        }
+
+        /* Main Container */
+        .container {
+            position: relative;
+            z-index: 2;
+            display: grid;
+            grid-template-rows: auto 1fr auto;
+            height: 100vh;
+            padding: 20px;
+            gap: 20px;
+            max-width: 1920px;
+            margin: 0 auto;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 24px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: var(--radius-lg);
+            border: 1px solid var(--border-subtle);
+            box-shadow: var(--shadow-md);
+            animation: slideDown 400ms cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 2px 12px rgba(10, 132, 255, 0.4);
+        }
+
+        .logo-icon svg {
+            width: 20px;
+            height: 20px;
+            fill: white;
+        }
+
+        .logo-text {
+            font-size: 20px;
+            font-weight: 600;
+            letter-spacing: -0.5px;
+            background: linear-gradient(135deg, var(--text-primary), var(--text-secondary));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .status-indicators {
+            display: flex;
+            align-items: center;
+            gap: 24px;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 8px var(--accent-green);
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.5; }
+        }
+
+        .status-dot.disconnected {
+            background: var(--accent-red);
+            box-shadow: 0 0 8px var(--accent-red);
+            animation: none;
+        }
+
+        /* Main Content */
+        .main-content {
+            display: grid;
+            grid-template-columns: 1fr 320px;
+            gap: 20px;
+            overflow: hidden;
+        }
+
+        /* Video Container */
+        .video-section {
+            display: flex;
+            flex-direction: column;
+            background: var(--bg-glass);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: var(--radius-lg);
+            border: 1px solid var(--border-subtle);
+            box-shadow: var(--shadow-md);
+            overflow: hidden;
+            animation: fadeIn 600ms cubic-bezier(0.16, 1, 0.3, 1) 100ms both;
+        }
+
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: scale(0.98);
+            }
+            to {
+                opacity: 1;
+                transform: scale(1);
+            }
+        }
+
+        .video-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 16px 20px;
+            border-bottom: 1px solid var(--border-subtle);
+            background: var(--bg-secondary);
+        }
+
+        .video-title {
+            font-size: 15px;
+            font-weight: 600;
+            color: var(--text-primary);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .rec-indicator {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 12px;
+            background: rgba(255, 69, 58, 0.15);
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--accent-red);
+        }
+
+        .rec-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--accent-red);
+            border-radius: 50%;
+            animation: blink 1s ease-in-out infinite;
+        }
+
+        @keyframes blink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.3; }
+        }
+
+        .video-container {
+            flex: 1;
+            position: relative;
+            background: var(--bg-primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        #videoCanvas {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+        }
+
+        .video-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            color: var(--text-tertiary);
+        }
+
+        .placeholder-icon {
+            width: 64px;
+            height: 64px;
+            opacity: 0.3;
+        }
+
+        .placeholder-text {
+            font-size: 15px;
+            font-weight: 500;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            animation: slideLeft 500ms cubic-bezier(0.16, 1, 0.3, 1) 200ms both;
+        }
+
+        @keyframes slideLeft {
+            from {
+                opacity: 0;
+                transform: translateX(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateX(0);
+            }
+        }
+
+        .panel {
+            background: var(--bg-glass);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-subtle);
+            box-shadow: var(--shadow-sm);
+            overflow: hidden;
+        }
+
+        .panel-header {
+            padding: 14px 16px;
+            background: var(--bg-secondary);
+            border-bottom: 1px solid var(--border-subtle);
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-primary);
+            letter-spacing: 0.3px;
+        }
+
+        .panel-content {
+            padding: 16px;
+        }
+
+        /* Stats Grid */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+        }
+
+        .stat-card {
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            text-align: center;
+            border: 1px solid var(--border-subtle);
+            transition: all var(--transition-fast);
+        }
+
+        .stat-card:hover {
+            border-color: var(--border-medium);
+            transform: translateY(-2px);
+        }
+
+        .stat-value {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--text-primary);
+            line-height: 1.2;
+            margin-bottom: 4px;
+        }
+
+        .stat-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        /* Face List */
+        .face-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .face-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background: var(--bg-tertiary);
+            border-radius: var(--radius-sm);
+            border: 1px solid var(--border-subtle);
+            transition: all var(--transition-fast);
+        }
+
+        .face-item:hover {
+            border-color: var(--border-medium);
+            background: var(--bg-secondary);
+        }
+
+        .face-avatar {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent-blue), var(--accent-purple));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .face-avatar.unknown {
+            background: linear-gradient(135deg, var(--accent-orange), var(--accent-red));
+        }
+
+        .face-info {
+            flex: 1;
+            min-width: 0;
+        }
+
+        .face-name {
+            font-size: 14px;
+            font-weight: 600;
+            color: var(--text-primary);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            margin-bottom: 2px;
+        }
+
+        .face-confidence {
+            font-size: 11px;
+            color: var(--text-secondary);
+        }
+
+        /* Status Badge */
+        .status-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 4px 10px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .status-badge.safe {
+            background: rgba(48, 209, 88, 0.2);
+            color: var(--accent-green);
+        }
+
+        .status-badge.danger {
+            background: rgba(255, 69, 58, 0.2);
+            color: var(--accent-red);
+        }
+
+        /* Footer */
+        .footer {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 12px 20px;
+            background: var(--bg-glass);
+            backdrop-filter: blur(40px);
+            -webkit-backdrop-filter: blur(40px);
+            border-radius: var(--radius-md);
+            border: 1px solid var(--border-subtle);
+            font-size: 12px;
+            color: var(--text-secondary);
+            animation: slideUp 400ms cubic-bezier(0.16, 1, 0.3, 1) 300ms both;
+        }
+
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .footer-links {
+            display: flex;
+            gap: 20px;
+        }
+
+        .footer-link {
+            color: var(--text-secondary);
+            text-decoration: none;
+            transition: color var(--transition-fast);
+        }
+
+        .footer-link:hover {
+            color: var(--text-primary);
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--bg-tertiary);
+            border-radius: 4px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--border-medium);
+        }
+
+        /* Responsive */
+        @media (max-width: 1200px) {
+            .main-content {
+                grid-template-columns: 1fr;
+            }
+
+            .sidebar {
+                flex-direction: row;
+                overflow-x: auto;
+            }
+
+            .panel {
+                min-width: 280px;
+            }
+        }
+
+        @media (max-width: 768px) {
+            .container {
+                padding: 12px;
+                gap: 12px;
+            }
+
+            .header {
+                flex-direction: column;
+                gap: 12px;
+                padding: 12px 16px;
+            }
+
+            .status-indicators {
+                width: 100%;
+                justify-content: space-around;
+            }
+
+            .sidebar {
+                flex-direction: column;
+            }
+
+            .stats-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* Empty State */
+        .empty-state {
+            text-align: center;
+            padding: 32px 16px;
+            color: var(--text-tertiary);
+        }
+
+        .empty-icon {
+            font-size: 32px;
+            margin-bottom: 12px;
+            opacity: 0.5;
+        }
+
+        .empty-text {
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+    <div class="background-gradient"></div>
+    <div class="noise-overlay"></div>
+
+    <div class="container">
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">
+                <div class="logo-icon">
+                    <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5-9c.83 0 1.5-.67 1.5-1.5S7.83 8 7 8s-1.5.67-1.5 1.5S6.17 11 7 11zm10 0c.83 0 1.5-.67 1.5-1.5S17.83 8 17 8s-1.5.67-1.5 1.5.67 1.5 1.5 1.5zM12 18c2.03 0 3.8-1.11 4.75-2.75-.15-.25-.33-.48-.53-.7-1.13-1.17-2.67-1.85-4.22-1.85s-3.09.68-4.22 1.85c-.2.22-.38.45-.53.7.95 1.64 2.72 2.75 4.75 2.75z"/>
+                    </svg>
+                </div>
+                <span class="logo-text">Orin-Guard Monitor</span>
+            </div>
+            <div class="status-indicators">
+                <div class="status-item">
+                    <div class="status-dot" id="connectionDot"></div>
+                    <span id="connectionStatus">连接中...</span>
+                </div>
+                <div class="status-item">
+                    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
+                        <path d="M8 0a8 8 0 100 16A8 8 0 008 0zm0 14.5a6.5 6.5 0 110-13 6.5 6.5 0 010 13z"/>
+                        <path d="M8 4a4 4 0 100 8 4 4 0 000-8z"/>
+                    </svg>
+                    <span id="fpsDisplay">-- FPS</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Content -->
+        <main class="main-content">
+            <!-- Video Section -->
+            <section class="video-section">
+                <div class="video-header">
+                    <div class="video-title">
+                        <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor">
+                            <path d="M9 0C4.03 0 0 4.03 0 9s4.03 9 9 9 9-4.03 9-9-4.03-9-9-9zm0 16.5c-4.14 0-7.5-3.36-7.5-7.5S4.86 1.5 9 1.5s7.5 3.36 7.5 7.5-3.36 7.5-7.5 7.5z"/>
+                            <path d="M9 4.5a4.5 4.5 0 100 9 4.5 4.5 0 000-9zm0 7.5a3 3 0 110-6 3 3 0 010 6z"/>
+                        </svg>
+                        实时监控
+                    </div>
+                    <div class="rec-indicator">
+                        <div class="rec-dot"></div>
+                        REC
+                    </div>
+                </div>
+                <div class="video-container">
+                    <canvas id="videoCanvas"></canvas>
+                    <div class="video-placeholder" id="placeholder">
+                        <div class="placeholder-icon">
+                            <svg width="64" height="64" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="1.5">
+                                <rect x="8" y="12" width="48" height="36" rx="4"/>
+                                <circle cx="32" cy="30" r="8"/>
+                                <path d="M20 48 L28 56 L36 48 L44 56 L52 48"/>
+                            </svg>
+                        </div>
+                        <div class="placeholder-text">正在连接视频流...</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Sidebar -->
+            <aside class="sidebar">
+                <!-- Stats Panel -->
+                <div class="panel">
+                    <div class="panel-header">系统状态</div>
+                    <div class="panel-content">
+                        <div class="stats-grid">
+                            <div class="stat-card">
+                                <div class="stat-value" id="fpsValue">--</div>
+                                <div class="stat-label">帧率 (FPS)</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="facesValue">--</div>
+                                <div class="stat-label">检测人脸</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="registeredValue">--</div>
+                                <div class="stat-label">已注册</div>
+                            </div>
+                            <div class="stat-card">
+                                <div class="stat-value" id="alertsValue">0</div>
+                                <div class="stat-label">报警次数</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Face List Panel -->
+                <div class="panel">
+                    <div class="panel-header">检测到的人脸</div>
+                    <div class="panel-content">
+                        <div class="face-list" id="faceList">
+                            <div class="empty-state">
+                                <div class="empty-icon">👤</div>
+                                <div class="empty-text">暂未检测到人脸</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Status Panel -->
+                <div class="panel">
+                    <div class="panel-header">安全状态</div>
+                    <div class="panel-content">
+                        <div style="text-align: center;">
+                            <div class="status-badge safe" id="securityBadge" style="font-size: 14px; padding: 8px 16px;">
+                                安全区
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </aside>
+        </main>
+
+        <!-- Footer -->
+        <footer class="footer">
+            <div class="footer-links">
+                <span>Orin-Guard v1.0</span>
+                <span>|</span>
+                <span>Jetson Orin Nano</span>
+            </div>
+            <div id="lastUpdate">等待数据...</div>
+        </footer>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('videoCanvas');
+        const ctx = canvas.getContext('2d');
+        const placeholder = document.getElementById('placeholder');
+        const faceList = document.getElementById('faceList');
+        const connectionDot = document.getElementById('connectionDot');
+        const connectionStatus = document.getElementById('connectionStatus');
+        const fpsDisplay = document.getElementById('fpsDisplay');
+        const fpsValue = document.getElementById('fpsValue');
+        const facesValue = document.getElementById('facesValue');
+        const registeredValue = document.getElementById('registeredValue');
+        const securityBadge = document.getElementById('securityBadge');
+        const lastUpdate = document.getElementById('lastUpdate');
+
+        let ws = null;
+        let reconnectInterval = null;
+        let fps = 0;
+        let frameCount = 0;
+        let lastFpsUpdate = Date.now();
+
+        function connect() {
+            const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+            const host = window.location.hostname;
+            const port = 8000;
+            const wsUrl = `${protocol}//${host}:${port}/ws/stream`;
+
+            ws = new WebSocket(wsUrl);
+
+            ws.onopen = () => {
+                console.log('WebSocket connected');
+                connectionDot.classList.remove('disconnected');
+                connectionStatus.textContent = '已连接';
+                placeholder.style.display = 'none';
+
+                if (reconnectInterval) {
+                    clearInterval(reconnectInterval);
+                    reconnectInterval = null;
+                }
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+
+                    if (data.frame) {
+                        // 检查数据大小
+                        const frameSize = data.frame.length;
+                        if (frameSize > 500000) {
+                            console.warn(`帧数据过大: ${Math.round(frameSize / 1024)}KB`);
+                        }
+
+                        const img = new Image();
+                        img.onload = () => {
+                            // 设置 canvas 尺寸
+                            canvas.width = img.width;
+                            canvas.height = img.height;
+
+                            // 绘制视频帧
+                            ctx.drawImage(img, 0, 0);
+
+                            // 更新人脸统计（无论是否有检测到人脸）
+                            const faceCount = data.faces ? data.faces.length : 0;
+                            facesValue.textContent = faceCount;
+
+                            // 绘制人脸框
+                            if (data.faces && data.faces.length > 0) {
+                                data.faces.forEach(face => {
+                                    drawFaceBox(face.bbox, face.name, face.distance);
+                                });
+
+                                // 更新人脸列表
+                                updateFaceList(data.faces);
+
+                                // 更新安全状态
+                                updateSecurityStatus(data.faces);
+                            } else {
+                                // 清空人脸列表
+                                updateFaceList([]);
+                                // 更新安全状态
+                                updateSecurityStatus([]);
+                            }
+
+                            // 更新 FPS
+                            frameCount++;
+                            const now = Date.now();
+                            if (now - lastFpsUpdate >= 1000) {
+                                fps = Math.round(frameCount * 1000 / (now - lastFpsUpdate));
+                                fpsDisplay.textContent = `${fps} FPS`;
+                                fpsValue.textContent = fps;
+                                frameCount = 0;
+                                lastFpsUpdate = now;
+                            }
+
+                            // 更新时间
+                            lastUpdate.textContent = new Date().toLocaleString('zh-CN');
+                        };
+
+                        img.onerror = (error) => {
+                            console.error('图像加载失败:', error);
+                        };
+
+                        img.src = `data:image/jpeg;base64,${data.frame}`;
+                    }
+                } catch (error) {
+                    console.error('处理消息失败:', error);
+                }
+            };
+
+            ws.onclose = () => {
+                console.log('WebSocket disconnected');
+                connectionDot.classList.add('disconnected');
+                connectionStatus.textContent = '连接断开';
+                placeholder.style.display = 'flex';
+
+                if (!reconnectInterval) {
+                    reconnectInterval = setInterval(() => {
+                        console.log('Attempting to reconnect...');
+                        connect();
+                    }, 3000);
+                }
+            };
+
+            ws.onerror = (error) => {
+                console.error('WebSocket error:', error);
+            };
+        }
+
+        function drawFaceBox(bbox, name, distance) {
+            const [x1, y1, x2, y2] = bbox;
+
+            // 根据人脸类型选择颜色
+            const isUnknown = name === 'Unknown';
+            const color = isUnknown ? '#ff453a' : '#30d158';
+
+            // 绘制边框
+            ctx.strokeStyle = color;
+            ctx.lineWidth = 3;
+            ctx.strokeRect(x1, y1, x2 - x1, y2 - y1);
+
+            // 绘制标签背景
+            const label = isUnknown ? '陌生人' : name;
+            ctx.font = 'bold 14px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif';
+            const textWidth = ctx.measureText(label).width;
+            const padding = 8;
+
+            ctx.fillStyle = color;
+            ctx.fillRect(x1, y1 - 28, textWidth + padding * 2, 24);
+
+            // 绘制标签文字
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText(label, x1 + padding, y1 - 10);
+
+            // 如果有距离信息，显示距离
+            if (distance !== null && distance !== undefined) {
+                const distText = `${distance.toFixed(1)}cm`;
+                ctx.fillStyle = color;
+                ctx.fillRect(x1, y2, textWidth + padding * 2, 20);
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif';
+                ctx.fillText(distText, x1 + padding, y2 + 14);
+            }
+        }
+
+        function updateFaceList(faces) {
+            if (faces.length === 0) {
+                faceList.innerHTML = `
+                    <div class="empty-state">
+                        <div class="empty-icon">👤</div>
+                        <div class="empty-text">暂未检测到人脸</div>
+                    </div>
+                `;
+                return;
+            }
+
+            faceList.innerHTML = faces.map(face => {
+                const isUnknown = face.name === 'Unknown';
+                const avatar = isUnknown ? '?' : face.name.charAt(0).toUpperCase();
+                const confidence = face.confidence ? `${(face.confidence * 100).toFixed(0)}%` : 'N/A';
+
+                return `
+                    <div class="face-item">
+                        <div class="face-avatar ${isUnknown ? 'unknown' : ''}">${avatar}</div>
+                        <div class="face-info">
+                            <div class="face-name">${isUnknown ? '陌生人' : face.name}</div>
+                            <div class="face-confidence">置信度: ${confidence}</div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateSecurityStatus(faces) {
+            const hasUnknown = faces.some(face => face.name === 'Unknown');
+
+            if (hasUnknown) {
+                securityBadge.className = 'status-badge danger';
+                securityBadge.textContent = '⚠️ 检测到陌生人';
+            } else if (faces.length > 0) {
+                securityBadge.className = 'status-badge safe';
+                securityBadge.textContent = '✓ 安全区';
+            } else {
+                securityBadge.className = 'status-badge safe';
+                securityBadge.textContent = '等待检测...';
+            }
+        }
+
+        // 获取系统状态（包括已注册人数和报警次数）
+        async function fetchSystemStatus() {
+            try {
+                const response = await fetch('/api/status');
+                const data = await response.json();
+
+                if (data.registered_users !== undefined) {
+                    registeredValue.textContent = data.registered_users;
+                }
+                if (data.alert_count !== undefined) {
+                    document.getElementById('alertsValue').textContent = data.alert_count;
+                }
+            } catch (err) {
+                console.error('Failed to fetch status:', err);
+            }
+        }
+
+        // 初始化连接
+        connect();
+
+        // 获取并定期更新已注册人数
+        fetchSystemStatus();
+        setInterval(fetchSystemStatus, 5000); // 每 5 秒更新一次
+    </script>
+</body>
+</html>

@@ -1,0 +1,24 @@
+# Orin-Guard 双目立体安防系统 Python 依赖列表
+# 重要: 使用 --no-deps 策略安装 facenet-pytorch 和 ultralytics
+# 此文件仅列出需要手动安装的传递依赖
+
+# 核心依赖 (手动安装)
+numpy<2
+pandas
+scipy
+matplotlib
+requests
+pyyaml
+pillow
+tqdm
+python-dotenv
+
+# 测试依赖
+pytest
+pytest-cov
+pytest-mock
+
+# 注意: 以下包已由基础镜像提供，不应安装:
+# - torch (已预装 PyTorch 2.8 with CUDA 12.6)
+# - torchvision (已预装)
+# - opencv-python (使用系统预装版 python3-opencv)

@@ -1,0 +1,90 @@
+# Orin-Guard 双目立体安防系统 Docker Compose 配置
+# version: '3.8'  # 已过时，移除
+
+services:
+  orin-guard:
+    # 基础镜像: dustynv/l4t-pytorch:r36.4.0 (JetPack 6.2 / L4T 36.4.0)
+    image: dustynv/l4t-pytorch:r36.4.0
+    container_name: orin_guard
+    build:
+      context: .
+      dockerfile: Dockerfile
+
+    # NVIDIA 运行时 (GPU 加速)
+    runtime: nvidia
+
+    # 网络模式: host (简化本地调试)
+    network_mode: host
+
+    # 特权模式 (摄像头访问需要)
+    privileged: true
+
+    # 重启策略
+    restart: on-failure:5
+
+    # 环境变量
+    env_file:
+      - .env
+    environment:
+      # 预加载 libjpeg 库 (防止 CSI 摄像头报错)
+      - LD_PRELOAD=/usr/lib/aarch64-linux-gnu/libjpeg.so.8
+      # 摄像头模式 (0=双目, 1=单目)
+      - STEREO_MODE=1
+      # 无头模式 (1=启用，不显示窗口)
+      - HEADLESS=1
+      # 启用 Web 监控界面
+      - ENABLE_WEB=1
+      # 时区设置 (中国标准时间)
+      - TZ=Asia/Shanghai
+
+    # 卷挂载
+    volumes:
+      # 源代码目录
+      - ./src:/app/src
+
+      # Web 界面目录
+      - ./web:/app/web
+
+      # 数据目录 (人脸数据、报警记录、日志)
+      - ./data:/app/data
+
+      # Argus Socket (nvarguscamerasrc 需要)
+      - /tmp/argus_socket:/tmp/argus_socket
+
+      # 挂载宿主机库 (确保摄像头正常工作)
+      - /usr/lib/aarch64-linux-gnu/tegra:/usr/lib/aarch64-linux-gnu/tegra:ro
+      - /usr/lib/aarch64-linux-gnu/gstreamer-1.0:/usr/lib/aarch64-linux-gnu/gstreamer-1.0:ro
+      - /usr/lib/aarch64-linux-gnu/libjpeg.so.8:/usr/lib/aarch64-linux-gnu/libjpeg.so.8:ro
+
+      # X11 显示 (支持 cv2.imshow)
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+
+    # 设备挂载 (双目 CSI 摄像头)
+    devices:
+      - "/dev/video0:/dev/video0"
+      - "/dev/video1:/dev/video1"
+
+    # 工作目录
+    working_dir: /app
+
+    # 健康检查
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import torch; import cv2; import facenet_pytorch"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
+    # 启动命令
+    command: >
+      bash -c "
+      cd /app &&
+      export PYTHONPATH=/app:$$PYTHONPATH &&
+      echo 'Starting Orin-Guard Stereo Sentinel...' &&
+      echo 'PYTHONPATH:' $$PYTHONPATH &&
+      python3 src/main.py
+      "
+
+# 数据卷定义
+volumes:
+  data:
